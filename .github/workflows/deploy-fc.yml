@@ -14,5 +14,5 @@ jobs:
       template_file: s.yaml
       function_name: ec-usercenter-mcp-server
       github_environment: production
-      ec_api_base_url: https://ucapi.easecation.net
+      ec_api_base_url: https://my.easecation.net/api
     secrets: inherit

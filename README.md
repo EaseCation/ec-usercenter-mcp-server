@@ -69,7 +69,7 @@ cp .env.example .env
 把 `.env` 改成真实环境：
 
 ```dotenv
-EC_API_BASE_URL=https://ucapi.easecation.net
+EC_API_BASE_URL=https://my.easecation.net/api
 EC_ENABLE_ADMIN_TOOLS=true
 EC_ENABLE_USER_TOOLS=true
 EC_ADMIN_JWT_TOKEN=your-real-admin-access-token
@@ -307,7 +307,7 @@ aliyun fc ListTriggers --region cn-hangzhou --functionName ec-usercenter-mcp-ser
 
 - workflow 会根据 secrets 是否存在，自动决定是否启用 `admin_*` / `me_*` 工具
 - 只要启用了 `admin_*` 或 `me_*` 远程工具，workflow 会强制要求 `MCP_HTTP_BEARER_TOKEN`
-- 生产 workflow 默认连 `https://ucapi.easecation.net`
+- 生产 workflow 默认连 `https://my.easecation.net/api`
 - 不要把真实 token 写进仓库文件，只放 GitHub Environment secrets 或本地 `.env`
 
 ## 设计说明
