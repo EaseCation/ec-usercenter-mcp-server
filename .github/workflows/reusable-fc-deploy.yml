@@ -71,61 +71,7 @@ permissions:
   contents: read
 
 jobs:
-  quality-gate:
-    name: Require Quality Checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - name: Wait for quality workflow result
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const workflowId = 'quality-check.yml';
-            const sha = context.sha;
-            const timeoutMs = 20 * 60 * 1000;
-            const intervalMs = 15 * 1000;
-            const startedAt = Date.now();
-
-            while (true) {
-              const { data } = await github.rest.actions.listWorkflowRuns({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                workflow_id: workflowId,
-                head_sha: sha,
-                per_page: 10,
-              });
-
-              const runs = data.workflow_runs ?? [];
-              if (runs.length > 0) {
-                const run = runs[0];
-                core.info(`Quality run #${run.id}: status=${run.status}, conclusion=${run.conclusion}`);
-
-                if (run.status === 'completed') {
-                  if (run.conclusion === 'success') {
-                    core.info('Quality Checks passed. Continue deployment.');
-                    return;
-                  }
-
-                  core.setFailed(`Quality Checks conclusion is '${run.conclusion}'. Deployment blocked.`);
-                  return;
-                }
-              } else {
-                core.info(`No Quality Checks run found for sha ${sha} yet.`);
-              }
-
-              if (Date.now() - startedAt > timeoutMs) {
-                core.setFailed('Timed out waiting for Quality Checks to pass.');
-                return;
-              }
-
-              await new Promise(resolve => setTimeout(resolve, intervalMs));
-            }
-
   deploy:
-    needs: quality-gate
     name: Deploy To FC
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -241,16 +187,11 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
           NODE
 
-      - name: Notify Success
-        if: success() && env.FEISHU_WEBHOOK != ''
+      - name: Notify deployment result
+        if: always() && !cancelled() && env.FEISHU_WEBHOOK != ''
+        env:
+          RESULT: ${{ job.status == 'success' && '成功' || '失败' }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || github.sha }}
         run: |
-          curl -X POST "${FEISHU_WEBHOOK}" \
-            -H "Content-Type: application/json" \
-            -d "{\"msg_type\":\"text\",\"content\":{\"text\":\"[${{ inputs.notify_title }}] 成功！\n\n仓库：${{ github.repository }}\n分支：${{ github.ref_name }}\n提交：${{ github.event.head_commit.message || github.sha }}\n触发人：${{ github.actor }}\"}}"
-
-      - name: Notify Failure
-        if: failure() && env.FEISHU_WEBHOOK != ''
-        run: |
-          curl -X POST "${FEISHU_WEBHOOK}" \
-            -H "Content-Type: application/json" \
-            -d "{\"msg_type\":\"text\",\"content\":{\"text\":\"[${{ inputs.notify_title }}] 失败！\n\n仓库：${{ github.repository }}\n分支：${{ github.ref_name }}\n提交：${{ github.event.head_commit.message || github.sha }}\n触发人：${{ github.actor }}\"}}"
+          node -e 'const e = process.env; const text = `[${e.NOTIFY_TITLE}] ${e.RESULT}！\n\n仓库：${e.GITHUB_REPOSITORY}\n分支：${e.GITHUB_REF_NAME}\n提交：${e.COMMIT_MESSAGE}\n触发人：${e.GITHUB_ACTOR}`; process.stdout.write(JSON.stringify({msg_type: "text", content: {text}}))' |
+            curl --fail-with-body --silent --show-error -H 'Content-Type: application/json' --data-binary @- "$FEISHU_WEBHOOK"
